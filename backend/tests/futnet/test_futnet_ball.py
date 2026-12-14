@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from nitomatch.sports.futnet.ball import follow, framings, merge
+from nitomatch.sports.futnet.ball import FUTNET_WEIGHTS, LAG, WEIGHTS, follow, framings, lag_of, merge
 
 W = 1280
 
@@ -64,8 +64,12 @@ def test_a_surer_path_keeps_its_frames_and_the_other_gets_the_rest():
 
 def test_a_sighting_is_where_the_ball_is_half_a_frame_later():
     truth = np.array(arc())
-    path = follow([[(x, y, 1)] for x, y in truth], W)
+    path = follow([[(x, y, 1)] for x, y in truth], W, lag=LAG)
     assert np.allclose(path[1:, :2], (truth[1:] + truth[:-1]) / 2, atol=1e-3)
+
+
+def test_only_the_beach_volleyball_weights_run_ahead_of_the_picture():
+    assert (lag_of(WEIGHTS), lag_of(FUTNET_WEIGHTS)) == (LAG, 0.0)
 
 
 def test_a_path_that_jumps_about_is_not_the_ball():

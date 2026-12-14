@@ -1,6 +1,7 @@
 """The ball of a futnet match: looked for on zoomed parts of the picture, then followed.
 
-The network is TrackNetV3 (nitobad.shuttle) with the beach volleyball weights. Given the whole picture scaled to
+The network is TrackNetV3 (nitobad.shuttle), with weights trained on futnet (finetune.py) if this computer has them,
+else the beach volleyball weights. Given the whole picture scaled to
 512 x 288, a futnet ball in a hall is a couple of pixels wide and often missed; on the left and right of the
 picture, each read on its own and zoomed, it is found much more often. What both saw is put together.
 
@@ -19,6 +20,7 @@ from scipy.optimize import linear_sum_assignment
 from nitobad.config import MODELS_DIR
 
 WEIGHTS = MODELS_DIR / "tracknetv3-beach-volleyball" / "TrackNet_best.pt"
+FUTNET_WEIGHTS = MODELS_DIR / "tracknetv3-futnet" / "TrackNet_best.pt"  # finetune.py writes them
 THRESHOLD = 0.25  # of the heatmap: below the shuttle's 0.5, these weights being for another ball and another view
 PART = 0.6  # width of a zoomed part, as a share of the picture's
 
@@ -31,9 +33,18 @@ MAX_GAP = 6  # frames without the ball inside one path, filled in
 MIN_SEEN = 5  # sightings that make a path
 # A flying ball changes its speed little from one frame to the next, kicks apart: a path that jumps about is noise
 MAX_JITTER = 0.005  # median change of speed
-# These weights place the ball a little ahead of the picture: measured on a match, the sightings of a frame match the
-# ball half a frame later
+# The beach volleyball weights place the ball a little ahead of the picture: measured on a match, the sightings of a
+# frame match the ball half a frame later. Weights trained on hand labels do not.
 LAG = 0.5  # frames
+
+
+def default_weights() -> Path:
+    return FUTNET_WEIGHTS if FUTNET_WEIGHTS.exists() else WEIGHTS
+
+
+def lag_of(weights: Path) -> float:
+    """What follow() needs to know about the weights that saw the ball."""
+    return LAG if Path(weights) == WEIGHTS else 0.0
 
 
 def framings(width: int, height: int) -> list[tuple[int, int, int, int]]:
@@ -119,11 +130,11 @@ def _jitter(points: np.ndarray, frames: np.ndarray) -> float:
 
 
 def follow(
-    candidates: list[list[tuple[float, float, int]]], width: int, fps: float = 30.0, lag: float = LAG
+    candidates: list[list[tuple[float, float, int]]], width: int, fps: float = 30.0, lag: float = 0.0
 ) -> np.ndarray:
     """(frames, 3): x, y and 1 where the ball is seen, 2 where it is filled in between two sightings, 0 elsewhere.
     One ball at a time: of the paths that move like a ball, the surest first; a later one only gets the frames still
-    free. A sighting is where the ball is `lag` frames later (LAG)."""
+    free. A sighting is where the ball is `lag` frames later (lag_of)."""
     step = 30.0 / fps
     max_gap = max(1, round(MAX_GAP / step))
     out = np.zeros((len(candidates), 3), np.float32)
@@ -146,7 +157,7 @@ def follow(
     return out
 
 
-def detect(video: Path, weights: Path = WEIGHTS, progress=lambda f: None) -> list[list[tuple[float, float, int]]]:
+def detect(video: Path, weights: Path | None = None, progress=lambda f: None) -> list[list[tuple[float, float, int]]]:
     """Ball candidates of every frame (see merge). Loads PyTorch and the network: only when a video is analysed."""
     from nitobad.shuttle import ShuttleTracker
     from nitobad.video import ffmpeg_bin, probe
@@ -155,6 +166,7 @@ def detect(video: Path, weights: Path = WEIGHTS, progress=lambda f: None) -> lis
         def _inpaint(self, xy, *_args, **_kwargs):
             return xy  # InpaintNet knows a shuttle's flight, not a ball's: nothing made up
 
+    weights = weights or default_weights()
     meta = probe(video)
     parts = framings(meta["width"], meta["height"])
     tracker = _Ball(tracknet_file=weights, threshold=THRESHOLD)

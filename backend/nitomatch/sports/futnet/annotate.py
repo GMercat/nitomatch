@@ -128,9 +128,10 @@ def guess(clip: Path, file: Path, width: int) -> dict[int, tuple[int, int]]:
     """Where the tracking sees the ball: frame -> (x, y). Kept in `file`, computed once."""
     if file.exists():
         return {int(k): tuple(v) for k, v in json.loads(file.read_text(encoding="utf-8")).items()}
-    from .ball import detect, follow
+    from .ball import default_weights, detect, follow, lag_of
 
-    path = follow(detect(clip), width)
+    weights = default_weights()
+    path = follow(detect(clip, weights), width, lag=lag_of(weights))
     found = {i: (round(float(x)), round(float(y))) for i, (x, y, state) in enumerate(path) if state}
     file.write_text(json.dumps(found), encoding="utf-8")
     return found
