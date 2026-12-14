@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Futnet – ballon / ball</title>
+<style>
+  body { margin: 0; background: #14171a; color: #e8e8e8; font: 14px system-ui, sans-serif; }
+  header, footer { padding: 8px 12px; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  #view { position: relative; margin: 0 12px; }
+  #picture { display: block; width: 100%; max-height: 78vh; object-fit: contain; cursor: crosshair; }
+  #lens { position: absolute; right: 8px; top: 8px; border: 2px solid #888; background: #000; pointer-events: none; }
+  button { background: #2b3138; color: inherit; border: 1px solid #555; border-radius: 6px; padding: 6px 10px; }
+  kbd { border: 1px solid #666; border-radius: 4px; padding: 0 5px; }
+  #slider { flex: 1; min-width: 240px; }
+  #status { font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <span id="status">…</span>
+  <span><b>clic</b> : ballon ici / ball here</span>
+  <span><kbd>Espace</kbd> accepter / accept</span>
+  <span><kbd>N</kbd> invisible / not visible</span>
+  <span><kbd>←</kbd><kbd>→</kbd> image / frame</span>
+  <span><kbd>Suppr</kbd> effacer / erase</span>
+  <span><kbd>U</kbd> suivante à faire / next to do</span>
+</header>
+<div id="view">
+  <canvas id="picture"></canvas>
+  <canvas id="lens" width="240" height="240"></canvas>
+</div>
+<footer>
+  <input id="slider" type="range" min="0" value="0">
+  <button id="accept">Accepter / Accept</button>
+  <button id="none">Invisible / Not visible</button>
+  <button id="erase">Effacer / Erase</button>
+  <button id="todo">À faire / To do</button>
+</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $("picture"), context = canvas.getContext("2d");
+const lens = $("lens").getContext("2d");
+let state, current = 0, image = null, mouse = null;
+const cache = new Map();
+
+function load(i) {
+  if (!cache.has(i)) {
+    const picture = new Image();
+    picture.src = `/frame/${i}.jpg`;
+    cache.set(i, picture);
+    if (cache.size > 90) cache.delete(cache.keys().next().value);
+  }
+  return cache.get(i);
+}
+
+function show(i) {
+  current = Math.max(0, Math.min(state.frames - 1, i));
+  const picture = load(current);
+  const ready = () => { if (picture === load(current)) { image = picture; draw(); } };
+  if (picture.complete) ready(); else picture.onload = ready;
+  for (let k = 1; k <= 5; k++) if (current + k < state.frames) load(current + k);
+}
+
+function circle(x, y, radius, colour, dashed) {
+  context.beginPath();
+  context.setLineDash(dashed ? [5, 4] : []);
+  context.strokeStyle = colour;
+  context.lineWidth = 2;
+  context.arc(x, y, radius, 0, 2 * Math.PI);
+  context.stroke();
+  context.setLineDash([]);
+}
+
+function draw() {
+  if (!image) return;
+  context.drawImage(image, 0, 0);
+  // the few labels before this one: where the ball comes from
+  for (let k = 1; k <= 5; k++) {
+    const past = state.labels[current - k];
+    if (past && past[0]) circle(past[1], past[2], 3, "rgba(80,220,120,0.7)");
+  }
+  const label = state.labels[current], guess = state.guesses[current];
+  if (label && label[0]) circle(label[1], label[2], 14, "#50dc78");
+  else if (!label && guess) circle(guess[0], guess[1], 14, "#ffd21f", true);
+  const done = Object.keys(state.labels).length;
+  const here = !label ? (guess ? "proposition / guess" : "à faire / to do")
+    : label[0] ? "ballon / ball" : "invisible / not visible";
+  $("status").textContent = `Image ${current + 1}/${state.frames} · ${here} · ${done} faites / done`;
+  $("slider").value = current;
+  drawLens();
+}
+
+function drawLens() {
+  if (!image) return;
+  const label = state.labels[current], guess = state.guesses[current];
+  const at = mouse || (label && label[0] ? [label[1], label[2]] : guess) || [canvas.width / 2, canvas.height / 2];
+  // on the other side of the picture, so that it never hides what it shows
+  const side = at[0] > canvas.width / 2 ? "left" : "right";
+  $("lens").style.left = side === "left" ? "8px" : "auto";
+  $("lens").style.right = side === "right" ? "8px" : "auto";
+  lens.imageSmoothingEnabled = true;
+  lens.fillStyle = "#000";
+  lens.fillRect(0, 0, 240, 240);
+  lens.drawImage(image, at[0] - 30, at[1] - 30, 60, 60, 0, 0, 240, 240);
+  lens.strokeStyle = "#fff";
+  lens.beginPath();
+  lens.moveTo(120, 104); lens.lineTo(120, 114); lens.moveTo(120, 126); lens.lineTo(120, 136);
+  lens.moveTo(104, 120); lens.lineTo(114, 120); lens.moveTo(126, 120); lens.lineTo(136, 120);
+  lens.stroke();
+}
+
+// the picture's own pixels under the mouse (the canvas is letterboxed by object-fit)
+function position(event) {
+  const box = canvas.getBoundingClientRect();
+  const scale = Math.min(box.width / canvas.width, box.height / canvas.height);
+  const x = (event.clientX - box.left - (box.width - canvas.width * scale) / 2) / scale;
+  const y = (event.clientY - box.top - (box.height - canvas.height * scale) / 2) / scale;
+  return x >= 0 && y >= 0 && x < canvas.width && y < canvas.height ? [Math.round(x), Math.round(y)] : null;
+}
+
+async function save(visibility, x = 0, y = 0) {
+  const frame = current;
+  const response = await fetch("/label", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ frame, visibility, x, y }),
+  }).catch(() => null);
+  if (!response || !response.ok) {
+    $("status").textContent = "Non enregistré : le serveur répond-il ? / Not saved: is the server running?";
+    return false;
+  }
+  if (visibility === null) delete state.labels[frame];
+  else state.labels[frame] = [visibility, x, y];
+  return true;
+}
+
+let busy = false;
+async function label(visibility, x, y) {
+  if (busy) return;
+  busy = true;
+  if (await save(visibility, x, y)) {
+    if (visibility === null) draw(); else show(current + 1);
+  }
+  busy = false;
+}
+
+function accept() {
+  const have = state.labels[current], guess = state.guesses[current];
+  if (have) show(current + 1);
+  else if (guess) label(1, guess[0], guess[1]);
+}
+
+function todo() {
+  for (let k = 1; k <= state.frames; k++) {
+    const i = (current + k) % state.frames;
+    if (!state.labels[i]) return show(i);
+  }
+}
+
+canvas.addEventListener("click", (e) => { const at = position(e); if (at) label(1, at[0], at[1]); });
+canvas.addEventListener("mousemove", (e) => { mouse = position(e); drawLens(); });
+canvas.addEventListener("mouseleave", () => { mouse = null; drawLens(); });
+$("slider").addEventListener("input", (e) => show(+e.target.value));
+$("accept").addEventListener("click", accept);
+$("none").addEventListener("click", () => label(0));
+$("erase").addEventListener("click", () => label(null));
+$("todo").addEventListener("click", todo);
+document.addEventListener("keydown", (e) => {
+  const keys = {
+    " ": accept, Enter: accept, n: () => label(0), N: () => label(0),
+    ArrowLeft: () => show(current - 1), ArrowRight: () => show(current + 1),
+    PageUp: () => show(current - 30), PageDown: () => show(current + 30),
+    Delete: () => label(null), Backspace: () => label(null), u: todo, U: todo,
+  };
+  if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+});
+document.addEventListener("click", (e) => { if (e.target.tagName === "BUTTON") e.target.blur(); });
+
+fetch("/state").then((r) => r.json()).then((got) => {
+  state = got;
+  canvas.width = state.width;
+  canvas.height = state.height;
+  $("slider").max = state.frames - 1;
+  show(0);
+  if (state.labels[0]) todo();
+});
+</script>
+</body>
+</html>
