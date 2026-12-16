@@ -21,7 +21,7 @@ from nitobad.config import MODELS_DIR
 
 WEIGHTS = MODELS_DIR / "tracknetv3-beach-volleyball" / "TrackNet_best.pt"
 FUTNET_WEIGHTS = MODELS_DIR / "tracknetv3-futnet" / "TrackNet_best.pt"  # finetune.py writes them
-THRESHOLD = 0.25  # of the heatmap: below the shuttle's 0.5, these weights being for another ball and another view
+THRESHOLD = 0.15  # of the heatmap, far below the shuttle's 0.5: finds more balls, about as surely (hand labels)
 PART = 0.6  # width of a zoomed part, as a share of the picture's
 
 # The path, in shares of the picture's width and at 30 frames a second
