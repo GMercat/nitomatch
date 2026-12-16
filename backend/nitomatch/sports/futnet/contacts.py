@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 # Pixels are shares of the picture's width, frames are those of a 30 fps video
-TOLERANCE = 0.01  # how far from its curve a sighting of the ball may be
+TOLERANCE = 0.007  # how far from its curve a sighting of the ball may be
 PENALTY = 4.0  # price of one more curve, in squared tolerances
 MIN_POINTS = 4  # sightings that make a curve
 MAX_SPAN = 90  # frames: no flight lasts longer without a contact
