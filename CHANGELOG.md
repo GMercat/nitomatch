@@ -8,6 +8,14 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **A football camera that follows play calibrated without a click.** `football calibrate --match
+  ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement
+  is measured; `POST /api/football/matches/<match>/calibration/<camera>/auto`) finds the pitch's
+  lines on the video, writes them as the camera's clicks (an earlier clicks file kept as
+  `<camera>.points.before-auto.yaml`) and fits it: one camera alone that cannot be given marks by
+  hand. The camera fit of several frames (`lens.fit_sights`) no longer keeps a camera kilometres away
+  with an endless zoom.
+
 - **Football jobs of different matches together.** `NITOMATCH_PARALLEL_JOBS` (default `1`, as before) lets
   a server whose jobs run on its processors compute that many matches at once. A match still has one job
   at a time, and a second one is refused with its own words: "this match is already being computed".
