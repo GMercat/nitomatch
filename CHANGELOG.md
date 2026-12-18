@@ -8,6 +8,149 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **A football camera that follows play calibrated without a click.** `football calibrate --match
+  ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement
+  is measured; `POST /api/football/matches/<match>/calibration/<camera>/auto`) finds the pitch's
+  lines on the video, writes them as the camera's clicks (an earlier clicks file kept as
+  `<camera>.points.before-auto.yaml`) and fits it: one camera alone that cannot be given marks by
+  hand. The camera fit of several frames (`lens.fit_sights`) no longer keeps a camera kilometres away
+  with an endless zoom. It also finds the marks of a wide view that barely zooms, with small pitches
+  painted across the big one: the ground is looked for among cameras held level.
+
+- **A camera that follows play calibrated by the analysis itself.** A camera said to follow play and
+  not calibrated yet gets a `calibrate:<camera>` step after its movement: nothing to measure nor
+  click before the launch. A worker sends the measured movement back when its marks are not found
+  (`drift-<camera>.json`).
+
+- **Football jobs of different matches together.** `NITOMATCH_PARALLEL_JOBS` (default `1`, as before) lets
+  a server whose jobs run on its processors compute that many matches at once. A match still has one job
+  at a time, and a second one is refused with its own words: "this match is already being computed".
+
+- **A football camera lined up by hand.** `POST /api/football/matches/<match>/offset` with
+  `{camera, at_s, first_at_s}` (one moment, a kick-off or a ball going out, seen at `at_s` in that
+  camera's video and at `first_at_s` in the first camera's) sets its `offset_s`; without the two
+  times it is forgotten. The sync step leaves a camera lined up this way as it is: two cameras
+  without a shared sound and without a clock on the picture no longer stop the analysis.
+- **RF-DETR as football's other detector.** `NITOMATCH_DETECTOR=rfdetr` finds the players and the
+  ball with RF-DETR (Apache-2.0) instead of Ultralytics YOLO: Large at 1280 px on a card of 6 GB
+  or more, Medium at 704 px below, Nano on the processor. On SportsMOT it finds more of the
+  players a crowd hides (68 % against 56 %) and its boxes flicker half as much; the ball is seen
+  about as often. YOLO stays the default. Football is followed by NitoMatch's own ByteTrack
+  (ported from the authors' MIT code), which gives the same tracks as the one Ultralytics shipped.
+- **RF-DETR's poses.** With `NITOMATCH_DETECTOR=rfdetr`, badminton's players, the goalkeeper and
+  the shirt-number reader get their 17 points from RF-DETR's keypoint model (Apache-2.0) instead of
+  YOLO pose: 576 px, people kept from a score of 0.15. On the four badminton truth jobs it finds
+  the same points as YOLO11m-pose (79 of 80) and one winner fewer (73 right against 74); the shirt
+  numbers are read as well (165 pieces right and 2 wrong against 163 and 3). An analysis made
+  with the other family detects its players again and keeps its shuttle track.
+- **One detector family per install.** The dependencies are split: `requirements-yolo.txt`
+  (Ultralytics, what `requirements.txt` still installs) or `requirements-rfdetr.txt` (RF-DETR,
+  Apache-2.0), on top of `requirements-base.txt`. `setup --detector=rfdetr` and the Docker build
+  argument `DETECTOR=rfdetr` install RF-DETR alone: the image then holds nothing of Ultralytics.
+  Without `NITOMATCH_DETECTOR`, the family installed is used (YOLO when both are). The worker
+  image downloads the weights of its family (`python -m nitobad.detectors`).
+- **A camera that follows play, prepared on a server without a graphics card.** Its movement
+  can be measured alone (`motion` with `{"detect": false}`), and a preparation bundle carries
+  it to the computer that runs the analysis, which places the players through the movement the
+  marks were clicked through instead of measuring it again. A worker can measure it as a job of
+  its own (`"kind": "motion"`, it claims `"kinds": ["analysis", "motion"]`), and the app takes the
+  `drift.json` it sent (`POST .../calibration/<camera>/motion/local`); see `docs/worker.md`.
+- **The goalkeeper's 3D replay.** An action of a goalkeeper session replayed in 3D in front of
+  the marked goal: the goalkeeper's body and the ball, the shooting angle, views from the camera,
+  behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's
+  drawing over the frozen picture and a video recording, as on badminton. The goalkeeper's
+  skeleton over the video can be hidden.
+- **Volleyball, a first version.** A new sport with its own journey, under **Volleyball**: one
+  video of a match, indoor or beach, from a phone on a tripod or a broadcast (a camera that
+  turns is followed, a cut to another camera starts a view of its own). The court is marked on
+  a picture of each view (four marks are enough; a camera with its lens is fitted). Found: the
+  rallies, their touches (serve, reception, set, attack, block, dig), who won each point and
+  why, the score. A rally whose end was not seen is flagged and corrected in one click; nothing
+  reads the video again. Statistics as on a match sheet (aces and serve errors, reception,
+  attack efficiency, kills, blocks, digs, side-out and break-point, zones, runs, each player's
+  line and heat map), advice by theme from an editable knowledge base (`knowledge/volleyball/`,
+  with its sources), highlights (the longest rallies and the points that stand out), every
+  rally replayed in 3D with the drawing tools, and a video of the match, its rallies or its
+  highlights with the score, a plan of the court, the players, the ball and the arrows of each
+  rally drawn over it. Its **HUD** step is badminton's: ready-made looks and HUDs saved by name,
+  three themes, palettes and colours, the club's name and logo, the HUD's own language, each
+  layer with its details and the corners, all chosen on a live preview and kept with the match. Players are followed on steady tracks (short losses
+  filled and marked as estimated, never across a cut), so the boxes and the plan do not shake
+  and distances do not count the shaking; one person is never drawn twice. The ball's trail
+  follows its flight through short losses (drawn paler there) and never joins two different
+  things by a line across the picture. People around the court (referees, line judges, coaches, spectators)
+  are left out; an optional **Players** step confirms who plays on a picture of the match
+  (pre-filled by the analysis, one click a person), so a referee or a spectator is never taken
+  for a player and each player keeps their identity. Shirt numbers are read on the back and the
+  chest (a reader taught on drawn volleyball shirts, `numbers-train`): a track that swaps players
+  is cut where its number changes, the same number is one player, and the number read is shown.
+  On a television video, the channel's score and logos no longer make two cameras one view: each
+  camera gets its own court to mark. The court and lens model come from nitocode/nitomatch#13 (#43). What is
+  measured and what is not yet: [docs/volleyball.md](docs/volleyball.md). It detects with YOLO by
+  default; `NITOMATCH_DETECTOR=rfdetr` runs it with RF-DETR, not tuned for volleyball yet.
+- **Volleyball in two versions, shown as two sports.** **Volleyball vB** (`/volleyball`, the
+  default) is the analysis above. **Volleyball vA** (`/volleyball-va`) is the same journey with
+  bokc's work from nitocode/nitomatch#13: his shared player tracker (one fixed place per player)
+  and his ball model taught on beach volleyball (#40, `scripts/download_models.py
+  --beach-volleyball`), without shirt numbers nor the **Players** step. A match keeps the version
+  it was created with (`"engine"` in its `info.json`); the worker analyses vB.
+- **The worker analyses volleyball matches.** A server hands one out as its video and what its
+  owner said (teams, court, net, level, and the court marked on the first picture when it
+  was); the worker sends back the match as a bundle (`analysis.zip`: what was seen, a picture
+  of each view, never the video) and `match.json` when the court was marked. The app opens the
+  bundle (`POST /api/volleyball/import/local`): the court is marked, the match corrected and
+  the results computed again without the video and without a graphics card. A worker takes
+  volleyball by default (`--sports`). See "Volleyball" in `docs/worker.md`.
+- **`match.json` 0.10: a fourth sport.** `sport: "volleyball"`, rallies and touches as
+  `events`, the match sheet under `teams` and `players`, `advice` and `highlights`
+  ([schema/volleyball.match.schema.json](schema/volleyball.match.schema.json)). Files of the
+  other sports are unchanged.
+- **The goalkeeper's analysis.** A part of football with its own journey, under **Goalkeeper**:
+  one video of a goalkeeper filmed in their goal (from behind it, in the net or in front), from
+  five-a-side and futsal to the full-size goal. Dives, blocks, high balls, catches and
+  distribution are found and replayed with the goalkeeper's skeleton; each shot ends as a save or
+  a goal, in one key when the ball was not seen to the end. Measured: set position at the strike,
+  reaction, time of the dive, reach, recovery, saves by side, height and zone of the goal; with
+  the goal marked on a picture of the view, the distance off the line, the bisector of each
+  shot's angle and the goal left open. Advice comes from the session's own figures and an
+  editable knowledge base (`knowledge/goalkeeper/`). An edited video is cut back into its
+  sequences and a replay is counted once. Corrections never start the analysis again. See
+  [docs/goalkeeper.md](docs/goalkeeper.md).
+- **The worker analyses goalkeeper sessions.** A server hands one out as its video and what its
+  owner said (goal, goalkeeper's name and height); the worker sends back the session as a bundle
+  (`analysis.zip`: everything but the video) with `match.json`. The app makes a session of that
+  bundle (`POST /api/goalkeeper/import/local`) and gives one back
+  (`GET /api/goalkeeper/sessions/<session>/bundle`): corrections, the marked goal and the
+  results computed again need no graphics card. A worker takes goalkeeper sessions by default
+  (`--sports`). See "Goalkeeper" in `docs/worker.md`.
+- **`match.json` 0.9: a third sport.** `sport: "goalkeeper"`, its actions as `events`, its
+  figures under the one player, and `advice`
+  ([schema/goalkeeper.match.schema.json](schema/goalkeeper.match.schema.json)). Football and
+  badminton files are unchanged.
+- **Football: a ball in the air, placed by one camera.** One camera sees where the ball is in the
+  picture, not how far: taken on the ground, a ball 1 m up was drawn 8 to 13 m too far, and long
+  balls flew about the top view. The ball's path now tells (`ball.fly`): between two touches a
+  ball in the air has one path, and its fall, less what the air takes, says how far it is. A
+  flight of half a second or more is placed that way, with its height, its lower end on the
+  ground when that is near what the fall says; what is seen in the air and cannot be placed is
+  left out for a moment (or to a second camera) rather than drawn metres away. Checked with a
+  second camera on a five-a-side match: the balls the paths moved were 2.5 m and 1.5 m off, 0.45 m
+  and 0.3 m after; balls on the ground did not move. See "What quality to expect" in
+  `docs/football.md`.
+- **Football: videos filmed by a phone in HDR.** `football prepare` brings a picture in high
+  dynamic range (HLG, Dolby Vision, PQ) back to ordinary colours in its working copy, when ffmpeg
+  has the `zscale` filter: read as it was, the picture was pale and a shirt's colour changed with
+  the light. The video checks warn of an HDR picture, and of frame times that slip (60 frames a
+  second written as 59.98 on average: boxes five frames late after five minutes), which a copy at
+  a fixed rate puts right.
+- **Football: kits of two colours, and the people around the pitch.** The teams step tells a
+  kit of two colours from the other team's, finds the goalkeepers by the end they stay at, and
+  sets aside the bench, the coach and whoever stands in front of a camera that follows play.
+- **Football: shirt numbers written with a pen.** `football numbers-train` also draws digits the
+  ways shirts show them (a 4 open at the top, a 1 with a flag, a 7 with a hook): a kit with such
+  digits answered "no number" on big sharp views. On the 4K test its players shown under the
+  right number went from 44 % to 83 % of the time; the weights are to be made again
+  (`football numbers-train`).
 - **A football bundle imported where it is.** `POST /api/football/import/local` imports a bundle
   already on this computer (in the data folder or a `NITOMATCH_VIDEOS` folder) as a job: an
   analysis bundle weighs hundreds of megabytes. `videos` names each camera's video, so that the
@@ -196,6 +339,41 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Football players taken for the referee, and passes nobody made.** A team in a colour near the
+  referee's (navy blue against black) had its players set aside as referees: eight "referees" at once,
+  more than half of its play lost. Only one referee is kept on the pitch at a time; the others go to the team
+  whose colour is nearest. Pieces of track that no named player gets but that wear a team's colour now
+  carry the ball for that team (`unknown.csv`): their passes, interceptions and shots count for the team
+  (`unknown_player`), with no player named. On a 4-minute 11-a-side clip: 16 actions found before, 35
+  after, possession 70/30 before, about 50/50 after. A shirt colour of its own, `turquoise`, for the
+  pale blue-green of many referees.
+
+- **Football first names follow the players, not their numbers, after a recalculation.** Each
+  recalculation numbers the players found again (A1, A2...); "Name the players" kept a first name
+  typed on its old number, so after saving it still asked to save names, and saving them again
+  renamed the wrong players. The names saved are now shown as the recalculation gives them back; a
+  name typed meanwhile goes to the player with the same pictures; and the page says where it stands
+  (everyone named, or how many were left without a first name and why).
+
+- **A football recalculation is followed again when its page opens.** Saving the players' first
+  names starts a recalculation; leaving "Name the players" and coming back showed the old names and
+  no sign of it, and saving again was refused. The page now follows the match's running job when
+  it opens, its progress (share, step, Stop) stays in the bar at the bottom, and a name typed
+  meanwhile is kept. The page also says that a first name is usually all: tapping a picture only
+  corrects a card that mixes several people.
+- **A ball parried past the post is no longer a goal.** A ball that went behind the goalkeeper
+  counted as a goal; parried past the post, it passes nearer the camera too. A goal now needs the
+  ball shown in the goal: on a marked goal, between the posts, under the bar and past the line
+  (seen wide or over, it is a save or off target); else the net moving where it went, which the
+  detection pass now measures (how much each part of the picture changes). Without either, the
+  action is left for the owner to confirm, with a note saying why. On the futsal test video
+  (every shot saved) the six goals found are gone; on the goalkeeper POV video, the ball tipped
+  over the bar is a save. Sessions detected before keep their saves and catches, and their balls
+  behind the goalkeeper are asked rather than counted as goals until they are analysed again.
+- **The goalkeeper is followed without jumps.** The path of the person followed never jumps to
+  another player: it moves at most six body sizes a second and starts again near where it was
+  after a gap, and someone in another shirt is never followed. On the futsal test video this
+  removed three goals wrongly counted (they were saves).
 - In Docker, drawing the HUD video no longer risks killing the server. The processes that
   draw it pass the frames through shared memory, 75 MB with four of them in 1080p, where
   Docker gives a container 64 MB: `docker-compose.yml` now gives 1 GB (`shm_size`), the

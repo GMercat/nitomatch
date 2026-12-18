@@ -68,9 +68,9 @@ results folder of the match.
 |---|---|---|
 | `check` | Is this video good enough? Definition, frame rate, compression, sound, rotation | (a report) |
 | `prepare` | A lighter working copy: H.264, fixed frame rate, the chapters of an action camera joined, a part cut out | a video |
-| `sync` | Lines up the cameras: their soundtracks, else the clock shown on the video | `offset_s` in the match file |
+| `sync` | Lines up the cameras: their soundtracks, else the clock shown on the video; a camera already lined up by hand (`POST /api/football/matches/<match>/offset` with `{camera, at_s, first_at_s}`: one moment seen in both videos) is left as it is | `offset_s` in the match file |
 | `calibrate` | Fits the camera (position, direction, lens) from marks and lines of the pitch; estimates the pitch size when it is not given | `calib/<camera>.json` |
-| `detect` | Players and ball on every frame (YOLO11), then each player followed from frame to frame (ByteTrack) | `detections.csv`, `tracks.csv` |
+| `detect` | Players and ball on every frame (YOLO11 or RF-DETR, `NITOMATCH_DETECTOR`), then each player followed from frame to frame (ByteTrack) | `detections.csv`, `tracks.csv` |
 | `drift` | How the camera turned since the frame it was calibrated on, all along the video; for a camera that follows play, where it looks on every frame | `drift.json` |
 | `teams` | The team of each piece of track, from the colour of the shirts as this camera sees them | `teams.csv` |
 | `identify` | Reads the shirt numbers where they can be read, then joins the pieces of tracks into as many players as the match file says, with the numbers read and the names and answers given | `players.json`, `numbers.npz` |
@@ -205,8 +205,10 @@ number in a team is the same player, two numbers are two players.
   set upright in a 64 px patch, so that the number is at the same place and of the same size
   whatever the zoom and the lean of the player.
 - A small network says how many digits it sees (none, one, two), which, and how sure it is. It
-  was taught on **drawn shirts only** (`numbers_train.py`: the fonts of the computer, colours,
-  folds, blur, arms in front), so no labelled video is needed.
+  was taught on **drawn shirts only** (`numbers_train.py`: the fonts of the computer and digits
+  written with a pen the ways shirts show them — a 4 open at the top, a 1 with a flag, a 7 with a
+  hook —, colours, sleeves and a band of another colour, folds, blur, arms in front), so no
+  labelled video is needed.
 - A piece gets the number its views said the most, when enough of them said it and few said
   another one: a wrong number names another player, so the reader stays silent when in doubt. A
   two-digit number half hidden by an arm reads as one of its digits, and counts for that number.
@@ -264,8 +266,48 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   is known to a few pixels, and the lines of a pitch are not painted exactly where the laws put
   them: the careful clicks of the test are 7 px from the model, its marks 10 px (median). A mark is
   shown as probably misplaced when it is three times farther than the others (15 px at least).
+- **On a server without a graphics card** (the app as a service, the analysis sent elsewhere), the
+  movement is measured alone: `POST .../calibration/<camera>/motion` with `{"detect": false}` runs
+  `drift` without `detect` first. Its players are detected later, with the analysis, and their
+  tracks follow the movement measured here (`track` reads `drift.json` next to the detections).
+  The movement can also be measured elsewhere, by a worker (a `motion` job, see `worker.md`), and
+  given to the app: `POST .../calibration/<camera>/motion/local` with `{"path"}`, a `drift.json`
+  under the app's root or its video folders, of this camera's video.
+- **A preparation bundle** (`--kind setup`) of such a camera, once calibrated on several frames,
+  carries its `drift.json` (`run/<camera>/drift.json`, the only file of `run/` a preparation
+  holds): the computer that runs the analysis places the players through the very movement the
+  marks were clicked through, and does not measure it again (the same video, to the byte, see
+  `video.json`). Nothing else of `run/` is taken from a preparation bundle.
 - By hand, the same clicks are a file: `calib/<camera>.points.yaml`, then
   `football calibrate --match ... --camera ... --no-window`.
+- **Without a click** (`football calibrate ... --auto`, in the app "Find the marks", once the
+  movement is measured): the marks and lines are found on the video, for one camera alone that
+  cannot be given marks by hand (`autocalib.py`). On 48 frames spread over the video the painted
+  lines are picked out of the turf (brighter and paler than the grass around them, the players'
+  boxes left out); the movement alone gives the first frame's zoom (the maps of a camera turning
+  around one point are rotations only for its true focal length); the two ways the lines run give
+  the ground, looked for among cameras held level (0 to 70 degrees below the horizon, turned 20 at
+  most), so that the lines of small pitches painted across a big one, or the posts and stands beyond
+  it, do not stand the ground on its side; the lines seen from above are then matched with the
+  drawing of a pitch (its height, place and size), the camera adjusted on the frames, and the line
+  pixels near each line of the drawing taken as its clicks, with a mark where two of them cross.
+  They are fitted as clicks are, written to `calib/<camera>.points.yaml` (an earlier file kept as
+  `<camera>.points.before-auto.yaml`) and shown on the page, to move, take away or add to. Two
+  minutes on a laptop. Against the marks of the calibration clicked by hand, on every sampled frame
+  (median): 9 px on the 1080p test (talentz-arena-test), 33 px on a 4K clip that zooms up to 19
+  times (talentz-arena-4k). On a wide 4K clip that barely zooms (the same arena, small pitches
+  painted across the big one), against 13 marks read by eye on 5 frames: 14 px, the near half of the
+  centre circle the worst (73 px: the clip's lens bends its lines a little, and the camera is fitted
+  without lens terms). It needs the lines to be seen: a pitch without painted lines, or a camera
+  that never shows both goals, is still clicked.
+- **During the analysis.** A camera said to follow play (`follows: true`) and not calibrated on
+  several frames does not stop the analysis: after its movement (`drift`) comes a step that finds
+  its marks (`calibrate:<camera>`, the same `--auto`), then what places its players. Nothing is
+  measured nor clicked before the launch (`calibrates_itself` in the match's cameras says so). A
+  movement measured already goes with the preparation and is not measured again. When the lines
+  do not hold the camera the analysis stops and says to click its marks; a worker then sends the
+  movement it measured back (`drift-<camera>.json`, see `worker.md`), so that the marks are
+  clicked without measuring it again.
 - A pitch is **full-size** when its goals are (`pitch.goal_width_m` of 7 m or more, 7.32 by the
   laws), or when the match file says ten or eleven a side. The public is then all around: people
   who stay behind a goal line are put aside like those on a touchline, and somebody in a
@@ -347,10 +389,24 @@ the steps of the table above:
   percent; with an estimated size (`size_estimated`), within about 5 %.
 - **The ball** is seen about half of the frames by one camera, almost all the time by two at
   opposite ends. Passes and possession are estimates.
+- **A ball in the air, seen by one camera.** One camera knows where the ball is in the image, not
+  how far: taken to be on the ground, a ball 1 m up is drawn 13 m too far from a camera 2.5 m high
+  20 m away, 8 m too far from a stand 9 m high 60 m away, and it flies about the top view. Two
+  cameras cross their lines of sight. One camera reads the ball's path (`ball.fly`): between two
+  touches a ball in the air has one path, and its fall, which is known, tells how far it is. A
+  flight of half a second or more is placed that way, with its height; a ball that rolls or lies
+  still is left where its box meets the ground. Checked with a second camera on a five-a-side
+  match of 54
+  minutes: the balls the paths moved were 2.5 m and 1.5 m off before (the two cameras, each taken
+  alone; median), 0.45 m and 0.3 m after; balls on the ground did not move (0.35 m). The limits:
+  hops shorter than half a second stay where their boxes meet the ground (their fall bends their
+  path by less than the boxes are known); a third of the balls truly in the air are still more than
+  3 m off; and what is seen in the air without a flight to place it (a header between two short
+  flights) is left out for a moment rather than drawn metres away.
 - **Goals**: sure when the score is shown on the video or given by the owner; found from the
   kick-offs otherwise. Shots on target and saves are far better with two cameras.
 - **Identities** need the first names given once per match, and a few answers.
-- **A camera that follows play, 11-a-side** (one test so far): positions, distances and speeds are
+- **A camera that follows play, 11-a-side** (two tests so far): positions, distances and speeds are
   as good as with a fixed camera while a player is in the picture, about 12 of the 22 at a time.
   **Identities hold where the shirt number can be read, and only there.** A player leaves the
   picture every few seconds and comes back among ten team-mates in the same kit: looks and places
@@ -365,10 +421,35 @@ the steps of the table above:
   Pieces far from the camera are still given by looks and places, so the statistics of a player
   can still hold minutes of another one, and his distance counts the way from where one piece
   ends to where the next begins.
+  **The reader knows the shapes of digits it was shown drawn, and no others.** On the second test
+  (4K at 60 frames per second, 202 pieces read by eye) the kit with thin white digits was read as
+  on the first test (45 of its 91 pieces), the one with heavy round yellow digits — a 4 open at
+  the top, a 1 with a flag, a 7 with a hook — on 23 of its 111 pieces only: its views were big
+  and sharp, and answered "no number". With such digits drawn too (`numbers_train.penned`), 53 of
+  the 111 are read and none wrong, 47 of the 91 of the other kit (3 wrong where there were 5),
+  and 63 of the 95 of the first test as before, none wrong. Of the seconds of the pieces read by
+  eye, those shown under the right number went from 44 % to 83 % for that team (81 % to 82 % for
+  the other): eight of its ten outfield players are shown under their number, five before. A
+  team whose numbers stay unread on big views is a kit to draw. What is left wrong is an 11 read
+  as 17 (each 1 has a flat flag that touches the stem before it): the reader has no team sheet
+  to tell it that nobody wears 17. Teaching it on more shirts (`--thousands 1500`) gave fewer
+  wrong views and lost a number read on few views, the 9 of the other kit: the 600 thousand
+  stay.
   **The ball** is small and found on half of the frames only, 4 in 5 when the detection runs at the
   full 1920 px (`football detect --imgsz 1920`, twice as slow): its place is then known 71 % of the
   time. The goal of the test was found from the kick-off that followed it; passes are far from all
   found (the ball is given to a player a fifth of the time), and possession follows from them.
+  **Long balls** are what such a camera shows worst: from a stand 9 m high, 30 to 100 m from the
+  ball, the width of its box says nothing of its height, and on the second test (4 minutes) the
+  ball crossed the top view at speeds no ball has 102 times, turned back sharply 36 times and was
+  drawn off the pitch 7 % of the time. With the flights read from the paths (45 of them, a quarter
+  of the time the ball is known): 46, 15 and 5 %. There is no second camera to check them with;
+  two things can be: where a flight ends and the next starts at once, the ball is on the ground
+  (0.3 m up as placed, median, 1.2 m with the fall alone); and where a flight starts or ends low,
+  a player is 2.7 m away (median), as for the ball taken on the ground. The fall alone put these
+  flights 10 % too near the camera (it turns to follow the ball, and the size of the pitch was a
+  guess): a flight is put where its lower end is on the ground when that is near enough, and all
+  of them as far as the others say (`ball.paths`).
 
 ## Known limits
 

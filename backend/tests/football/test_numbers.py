@@ -214,6 +214,28 @@ def test_a_number_seen_once_in_a_team_and_often_in_the_other_is_not_a_player_of_
     assert set(numbered([pieces[0], pieces[2], pieces[3]], config())) == {"B#20", "A#20", "A#7"}
 
 
+def test_digits_written_with_a_pen_are_ten_different_digits_with_their_holes_open():
+    from nitomatch.sports.football import numbers_train
+
+    for seed in range(20):
+        masks = numbers_train.penned(np.random.default_rng(seed))
+        assert sorted(masks) == list("0123456789")
+        assert all(m.shape[0] == numbers_train.GLYPH and m.dtype == np.uint8 and m.max() == 255 for m in masks.values())
+        for digit, holes in (("0", 1), ("8", 2), ("6", 1), ("9", 1), ("1", 0), ("7", 0)):
+            # the ink in one piece; the paper around it and in each hole: so many pieces more
+            ink = (masks[digit] > 127).astype(np.uint8)
+            paper = cv2.copyMakeBorder(1 - ink, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=1)
+            assert cv2.connectedComponents(ink)[0] - 1 == 1, (seed, digit)
+            assert cv2.connectedComponents(paper)[0] - 1 == 1 + holes, (seed, digit)
+        # no two digits alike, whatever the hand: set to the same size, they differ on a tenth of their ink at least
+        same = {d: cv2.resize(m, (48, 64), interpolation=cv2.INTER_AREA) > 127 for d, m in masks.items()}
+        for a in "0123456789":
+            for b in "0123456789":
+                if a < b:
+                    apart = (same[a] ^ same[b]).sum() / max(same[a].sum(), same[b].sum())
+                    assert apart > 0.1, (seed, a, b, apart)
+
+
 def test_the_reader_answers_three_things_and_learns_from_drawn_shirts():
     torch = pytest.importorskip("torch")
     from nitomatch.sports.football import numbers_train
@@ -229,3 +251,14 @@ def test_the_reader_answers_three_things_and_learns_from_drawn_shirts():
     assert [tuple(a.shape) for a in answers] == [(16, 3), (16, 10), (16, 10)]
     loss, right = numbers_train.loss_of(answers, torch.from_numpy(labels))
     assert loss.item() > 0 and right.shape == (16,)
+
+
+def test_the_fonts_of_the_list_are_found_as_ttf_or_otf(tmp_path, monkeypatch):
+    from nitomatch.sports.football import numbers_train
+
+    (tmp_path / "urw-base35").mkdir()
+    for name in ("urw-base35/NimbusSans-Bold.otf", "DejaVuSans-Bold.TTF", "NimbusSans-Regular.otf", "notes.txt"):
+        (tmp_path / name).write_bytes(b"")
+    monkeypatch.setattr(numbers_train, "FONT_FOLDERS", [str(tmp_path)])
+    found = numbers_train.fonts()
+    assert sorted(p.name for p in found) == ["DejaVuSans-Bold.TTF", "NimbusSans-Bold.otf"]

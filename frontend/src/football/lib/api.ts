@@ -55,6 +55,8 @@ export interface Camera {
   offset_s: number | null
   /** a camera that follows play counts as calibrated once its marks were clicked on several frames */
   calibrated: boolean
+  /** ...or will be by the analysis: said to follow play, its marks are found on the video once its movement is known */
+  calibrates_itself?: boolean
   /** it turns and zooms to follow play: said by the owner, or seen by the `drift` step */
   follows: boolean
   drift: Drift | null
@@ -325,7 +327,7 @@ export class ImportConflict extends Error {}
 /** The screens that name players and calibrate cameras exchange looser data: described where it is used. */
 export type Loose = Record<string, any>
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'Accept-Language': i18n.global.locale.value }
   const options: RequestInit = { method, headers }
   if (body !== undefined) {
@@ -371,6 +373,8 @@ export const api = {
   setFollows: (id: string, camera: string, follows: boolean | null) =>
     call<Loose>('POST', `${cam(id, camera)}/follows`, { follows }),
   measureMotion: (id: string, camera: string) => call<Job>('POST', `${cam(id, camera)}/motion`, {}),
+  /** a camera that follows play, its movement measured: its marks and lines found on the video, then fitted */
+  findMarks: (id: string, camera: string) => call<Job>('POST', `${cam(id, camera)}/auto`, {}),
   /** {camera, start, end (null = to the end)} */
   cut: (id: string, part: { camera: string; start: number; end: number | null }) =>
     call<Job>('POST', `${m(id)}/cut`, part),
