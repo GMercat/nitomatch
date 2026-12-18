@@ -114,12 +114,13 @@ class PlayerDetector:
         from ultralytics.utils.downloads import attempt_download_asset
 
         from nitobad import device
+        from nitobad.detectors.yolo import device_name, precision
 
         self.floor, self.court = floor, court
         self.settings = settings or DetectorSettings()
         self.zones = zones(floor, court, width, height)
         chosen = device.current()
-        self.options = {"device": chosen.ultralytics, "verbose": False, "quantize": 16 if chosen.half else None}
+        self.options = {"device": device_name(chosen), "verbose": False, **precision(chosen.half)}
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
         self.person = YOLO(str(attempt_download_asset(MODELS_DIR / self.settings.person_model)))
         self.pose = YOLO(str(attempt_download_asset(MODELS_DIR / self.settings.pose_model)))

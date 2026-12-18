@@ -1,12 +1,17 @@
 """Who is a player, where to look for them and how they are followed, on synthetic detections (no model)."""
 
+import sys
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+from nitobad import device
 from nitobad.detect import Detection
+from nitomatch.sports.futnet import players
 from nitomatch.sports.futnet.court import DOUBLES, TRIPLES
 from nitomatch.sports.futnet.lens import CameraModel, look_at
-from nitomatch.sports.futnet.players import follow, is_on_court, merge_boxes, zones
+from nitomatch.sports.futnet.players import PlayerDetector, follow, is_on_court, merge_boxes, zones
 
 W, H = 1280, 720
 
@@ -66,3 +71,18 @@ def test_no_frame_with_everybody_is_said():
     frames = [[person(2.0, 2.0), person(7.0, 2.5)] for _ in range(30)]
     with pytest.raises(ValueError, match="every player"):
         follow(frames, DOUBLES, 2, 30.0)
+
+
+def test_the_models_are_asked_for_in_the_words_of_the_engine(monkeypatch, tmp_path):
+    """Built with stand-ins for Ultralytics (not installed in CI): the engine's device helpers must still be there."""
+    fake = SimpleNamespace(YOLO=lambda path: path)
+    monkeypatch.setitem(sys.modules, "ultralytics", fake)
+    monkeypatch.setitem(sys.modules, "ultralytics.utils", SimpleNamespace())
+    monkeypatch.setitem(
+        sys.modules, "ultralytics.utils.downloads", SimpleNamespace(attempt_download_asset=lambda path: path)
+    )
+    monkeypatch.setitem(sys.modules, "ultralytics.cfg", SimpleNamespace(DEFAULT_CFG_DICT={"quantize": None}))
+    monkeypatch.setattr(device, "current", lambda: device.Device("cuda:0", "a card"))
+    monkeypatch.setattr(players, "MODELS_DIR", tmp_path)
+    built = PlayerDetector(camera(), DOUBLES, W, H)
+    assert built.options == {"device": 0, "verbose": False, "quantize": 16}
