@@ -140,7 +140,8 @@ docs/                               install guide, architecture, engine notes, m
 ```
 
 Engine details: [docs/badminton.md](docs/badminton.md), [docs/football.md](docs/football.md),
-[docs/goalkeeper.md](docs/goalkeeper.md), [docs/volleyball.md](docs/volleyball.md).
+[docs/goalkeeper.md](docs/goalkeeper.md), [docs/volleyball.md](docs/volleyball.md),
+[docs/futnet.md](docs/futnet.md).
 
 ## Contributing
 

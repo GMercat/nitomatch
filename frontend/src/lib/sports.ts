@@ -1,5 +1,5 @@
 /**
- * Sports NitoMatch knows about. Badminton, five-a-side football (with its goalkeeper) and volleyball
+ * Sports NitoMatch knows about. Badminton, five-a-side football (with its goalkeeper), volleyball and futnet
  * have an analysis engine today; the others are listed (greyed out) so the site shows where the
  * project is going. Volleyball comes in two versions shown as two sports: vB (`volleyball`, ours) and
  * vA (`volleyball_va`, bokc's tracker and ball model), with the same screens.
@@ -12,6 +12,7 @@ export type SportId =
   | 'badminton'
   | 'football'
   | 'goalkeeper'
+  | 'futnet'
   | 'tennis'
   | 'padel'
   | 'squash'
@@ -58,6 +59,7 @@ export const SPORTS: Sport[] = [
   { id: 'goalkeeper', status: 'available', route: '/goalkeeper', formats: '1 cam', object: 'ball' },
   { id: 'volleyball', status: 'available', route: '/volleyball', formats: '6v6 · 4v4 · 2v2', object: 'ball' },
   { id: 'volleyball_va', status: 'available', route: '/volleyball-va', formats: '6v6 · 2v2', object: 'ball' },
+  { id: 'futnet', status: 'available', route: '/futnet', formats: '1v1 · 2v2 · 3v3', object: 'ball' },
   { id: 'tennis', status: 'planned', formats: '1v1 · 2v2', object: 'ball' },
   { id: 'padel', status: 'planned', formats: '2v2', object: 'ball' },
   { id: 'squash', status: 'planned', formats: '1v1', object: 'ball' },

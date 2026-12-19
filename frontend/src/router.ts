@@ -107,6 +107,19 @@ const pages: RouteRecordRaw[] = [
     component: SITE ? localOnly : () => import('./volleyball/views/VolleyballMatch.vue'),
     meta: { app: true },
   },
+  // futnet: its matches and a new one, then a match and its tabs (court, analysis, video)
+  {
+    path: '/futnet',
+    name: 'futnet-home',
+    component: SITE ? localOnly : () => import('./futnet/views/FutnetHome.vue'),
+    meta: { app: true, sport: 'futnet' },
+  },
+  {
+    path: '/futnet/matches/:id/:tab?',
+    name: 'futnet-match',
+    component: SITE ? localOnly : () => import('./futnet/views/FutnetMatch.vue'),
+    meta: { app: true, sport: 'futnet' },
+  },
   // links of the first versions
   { path: '/jobs/:id/setup', redirect: (to) => `/badminton/jobs/${to.params.id}/setup` },
   { path: '/jobs/:id', redirect: (to) => `/badminton/jobs/${to.params.id}` },

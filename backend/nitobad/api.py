@@ -25,6 +25,8 @@ from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
 from nitomatch.sports.football.goalkeeper.api import build_router as goalkeeper_router
 from nitomatch.sports.football.goalkeeper.app import App as GoalkeeperApp
+from nitomatch.sports.futnet.api import build_router as futnet_router
+from nitomatch.sports.futnet.app import App as FutnetApp
 from nitomatch.sports.volleyball.api import build_router as volleyball_router
 from nitomatch.sports.volleyball.app import App as VolleyballApp
 
@@ -79,14 +81,27 @@ goalkeeper = GoalkeeperApp(DATA_DIR / "goalkeeper", football)
 # Volleyball has its own engine, matches and routes (/api/volleyball/...), and its own videos: those sent to it,
 # and the same folders of NITOMATCH_VIDEOS, used where they are.
 volleyball = VolleyballApp(DATA_DIR / "volleyball", football.video_folders, videos_read_only=football.videos_read_only)
+# Futnet (/api/futnet/...) has its own matches; it reads the videos sent to it, those of <data>/videos and of
+# NITOMATCH_VIDEOS, where they are.
+futnet = FutnetApp(DATA_DIR / "futnet", [DATA_DIR / "videos", *football.video_folders])
 # one analysis at a time on the graphics card, whatever the sport
-football.busy = lambda: store.running is not None or goalkeeper.computing() or volleyball.computing()
-goalkeeper.busy = lambda: store.running is not None or football.computing() or volleyball.computing()
-volleyball.busy = lambda: store.running is not None or football.computing() or goalkeeper.computing()
-store.hold = lambda: football.computing() or goalkeeper.computing() or volleyball.computing()
+football.busy = lambda: (
+    store.running is not None or goalkeeper.computing() or volleyball.computing() or futnet.computing()
+)
+goalkeeper.busy = lambda: (
+    store.running is not None or football.computing() or volleyball.computing() or futnet.computing()
+)
+volleyball.busy = lambda: (
+    store.running is not None or football.computing() or goalkeeper.computing() or futnet.computing()
+)
+futnet.busy = lambda: (
+    store.running is not None or football.computing() or goalkeeper.computing() or volleyball.computing()
+)
+store.hold = lambda: football.computing() or goalkeeper.computing() or volleyball.computing() or futnet.computing()
 app.include_router(football_router(football))
 app.include_router(goalkeeper_router(goalkeeper))
 app.include_router(volleyball_router(volleyball))
+app.include_router(futnet_router(futnet))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 

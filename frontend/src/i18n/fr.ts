@@ -1,9 +1,11 @@
 import football from './football.fr'
+import futnet from './futnet.fr'
 import goalkeeper from './goalkeeper.fr'
 import volleyball from './volleyball.fr'
 
 export default {
   football,
+  futnet,
   goalkeeper,
   volleyball,
   app: {
@@ -37,6 +39,10 @@ export default {
     goalkeeper: {
       name: 'Gardien de but',
       desc: 'Le gardien filmé dans ses cages : plongeons, duels, prises de balle et relances retrouvés, placement et temps mesurés, arrêts par zone du but, conseils chiffrés.',
+    },
+    futnet: {
+      name: 'Futnet',
+      desc: 'Simple, double ou triple filmé par une caméra fixe : suivi des joueurs et du ballon, touches et rebonds, déplacements sur le terrain.',
     },
     tennis: { name: 'Tennis', desc: 'Balle et rebonds, jeux, sets et tie-break.' },
     padel: { name: 'Padel', desc: 'Rebonds sur les vitres, double, score du tennis.' },

@@ -8,6 +8,11 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Futnet in the app (first version).** `/futnet`: choose or send a video, mark the floor of the court on
+  one of its pictures, start the analysis, then watch the video with the players, the ball and the contacts
+  drawn over it beside a plan of the court, and see where each player went ([docs/futnet.md](docs/futnet.md)).
+  No rallies nor score yet.
+
 - **A football camera that follows play calibrated without a click.** `football calibrate --match
   ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement
   is measured; `POST /api/football/matches/<match>/calibration/<camera>/auto`) finds the pitch's

@@ -151,6 +151,9 @@ onBeforeUnmount(() => clearTimeout(retry))
   display: flex;
   align-items: center;
   gap: 6px;
+  /* the sports give way, on two lines, when the bar is short of room */
+  min-width: 0;
+  flex-wrap: wrap;
 }
 .sport-tag {
   font-size: 12px;

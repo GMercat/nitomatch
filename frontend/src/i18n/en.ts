@@ -1,9 +1,11 @@
 import football from './football.en'
+import futnet from './futnet.en'
 import goalkeeper from './goalkeeper.en'
 import volleyball from './volleyball.en'
 
 export default {
   football,
+  futnet,
   goalkeeper,
   volleyball,
   app: {
@@ -37,6 +39,10 @@ export default {
     goalkeeper: {
       name: 'Goalkeeper',
       desc: 'The goalkeeper filmed in goal: dives, blocks, catches and distribution found, positioning and timings measured, saves by part of the goal, advice with figures.',
+    },
+    futnet: {
+      name: 'Futnet',
+      desc: 'Singles, doubles or triples filmed by a still camera: players and ball followed, touches and bounces, movements on the court.',
     },
     tennis: { name: 'Tennis', desc: 'Ball and bounces, games, sets and tie-breaks.' },
     padel: { name: 'Padel', desc: 'Bounces off the glass, doubles, tennis scoring.' },

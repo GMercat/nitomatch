@@ -28,9 +28,9 @@ from .lens import KnownPoint
 PLAYERS_PER_SIDE = {"singles": 1, "doubles": 2, "triples": 3}
 
 
-def load_marks(file: Path, court: Court, width: int, height: int) -> list[KnownPoint]:
-    """The clicked marks of `file`, in the pixels of a width x height picture."""
-    data = json.loads(Path(file).read_text(encoding="utf-8"))
+def load_marks(source: Path | dict, court: Court, width: int, height: int) -> list[KnownPoint]:
+    """The clicked marks of `source` (a JSON file or what it holds), in the pixels of a width x height picture."""
+    data = source if isinstance(source, dict) else json.loads(Path(source).read_text(encoding="utf-8"))
     clicked = data.get("marks") or dict(zip(data.get("half_court_px_order", []), data.get("half_court_px", [])))
     known = court.marks()
     unknown = sorted(set(clicked) - set(known))
@@ -57,7 +57,22 @@ def contacts_of(path: np.ndarray, width: int, players: list, floor: Floor, court
     return out
 
 
-def results(video: str, fps: float, fmt: str, players: list, path: np.ndarray, contacts: list) -> dict:
+def court_lines(court: Court) -> list:
+    """The lines drawn over the picture and the plan, on the floor: ((x, y), (x, y)) in metres. The net's foot
+    is one of them."""
+    w, ln, net = court.width, court.length, court.net_y
+    lines = [((0, 0), (w, 0)), ((w, 0), (w, ln)), ((w, ln), (0, ln)), ((0, ln), (0, 0)), ((0, net), (w, net))]
+    if court.middle_line:
+        lines.append(((w / 2, 0), (w / 2, ln)))
+    return lines
+
+
+def results(
+    video: str, fps: float, fmt: str, players: list, path: np.ndarray, contacts: list, floor: Floor, size: tuple
+) -> dict:
+    """What results.json holds. `size`: the picture's (width, height), in whose pixels the boxes, ball and lines
+    are."""
+    court = COURTS[fmt]
     per_side = PLAYERS_PER_SIDE[fmt]
     count = len(players[0]) if players else 0
     return {
@@ -65,12 +80,21 @@ def results(video: str, fps: float, fmt: str, players: list, path: np.ndarray, c
         "fps": fps,
         "frames": len(players),
         "format": fmt,
+        "size": [int(v) for v in size],
+        "court": {"width": court.width, "length": court.length, "net_y": court.net_y},
+        "court_lines": [[list(a), list(b)] for a, b in court_lines(court)],
+        "picture_lines": [
+            np.round(ends, 1).tolist()
+            for ends in (floor.to_image(line) for line in court_lines(court))
+            if np.isfinite(ends).all()
+        ],
         "players": [
             {
                 "side": "A" if p < per_side else "B",
                 "court": [
                     None if frame[p] is None else [round(float(v), 2) for v in frame[p].court] for frame in players
                 ],
+                "boxes": [None if frame[p] is None else [round(float(v)) for v in frame[p].bbox] for frame in players],
             }
             for p in range(count)
         ],
@@ -90,6 +114,14 @@ def results(video: str, fps: float, fmt: str, players: list, path: np.ndarray, c
     }
 
 
+PLAYERS_SHARE, BALL_SHARE = 0.8, 0.18  # of the time an analysis takes, as measured on one match without GPU
+
+
+def _progress(share: float) -> None:
+    """A line the application reads (app.py)."""
+    print(f"progress {share:.3f}", flush=True)
+
+
 def _detect_players(video: Path, floor: Floor, court: Court, meta: dict, cache: Path, settings) -> list:
     from .players import PlayerDetector
 
@@ -101,6 +133,7 @@ def _detect_players(video: Path, floor: Floor, court: Court, meta: dict, cache: 
             return saved["detections"]
     import cv2
 
+    total = max(1, meta["n_frames"])
     detector = PlayerDetector(floor, court, meta["width"], meta["height"], settings)
     capture = cv2.VideoCapture(str(video))
     detections, began = [], time.time()
@@ -112,6 +145,7 @@ def _detect_players(video: Path, floor: Floor, court: Court, meta: dict, cache: 
         if len(detections) % 50 == 0:
             rate = (time.time() - began) / len(detections)
             print(f"players: {len(detections)} frames, {rate:.2f} s each", flush=True)
+            _progress(PLAYERS_SHARE * min(1.0, len(detections) / total))
     capture.release()
     cache.write_bytes(pickle.dumps({"key": key, "detections": detections}))
     return detections
@@ -127,8 +161,7 @@ def _overlay(video: Path, out: Path, floor: Floor, court: Court, players: list, 
     command = [ffmpeg_bin(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{size[0]}x{size[1]}"]
     command += ["-r", str(fps), "-i", "-", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", str(out)]
     encoder = subprocess.Popen(command, stdin=subprocess.PIPE)
-    w, ln, net = court.width, court.length, court.net_y
-    lines = [((0, 0), (w, 0)), ((w, 0), (w, ln)), ((w, ln), (0, ln)), ((0, ln), (0, 0)), ((0, net), (w, net))]
+    lines = court_lines(court)
     for f in range(len(players)):
         ok, frame = capture.read()
         if not ok:
@@ -177,12 +210,15 @@ def analyse(video: Path, calibration: Path, out: Path, fmt: str = "doubles", ove
 
     print("ball: looking for it", flush=True)
     weights = ball.default_weights()
-    path = ball.follow(ball.detect(video, weights), meta["width"], fps, ball.lag_of(weights))
+    _progress(PLAYERS_SHARE)
+    seen = ball.detect(video, weights, lambda f: _progress(PLAYERS_SHARE + BALL_SHARE * f))
+    path = ball.follow(seen, meta["width"], fps, ball.lag_of(weights))
     frames = min(len(path), len(players))
     path, players = path[:frames], players[:frames]
 
     contacts = contacts_of(path, meta["width"], players, floor, court, fps)
-    found = results(video.name, fps, fmt, players, path, contacts)
+    size = (meta["width"], meta["height"])
+    found = results(video.name, fps, fmt, players, path, contacts, floor, size)
     (out / "results.json").write_text(json.dumps(found), encoding="utf-8")
     if overlay:
         _overlay(video, out / "overlay.mp4", floor, court, players, path, contacts, fps)

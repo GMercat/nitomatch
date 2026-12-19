@@ -7,7 +7,7 @@ from nitobad.detect import Detection
 from nitomatch.sports.futnet import analyse
 from nitomatch.sports.futnet.contacts import Contact
 from nitomatch.sports.futnet.court import DOUBLES
-from nitomatch.sports.futnet.floor import fit_floor
+from nitomatch.sports.futnet.floor import Floor, fit_floor
 
 
 def someone(x=0.0):
@@ -49,9 +49,14 @@ def test_a_touch_is_named_after_the_players_number(monkeypatch):
     assert out[0].player == 1
 
 
+FLOOR = Floor(np.array([[50.0, 0, 100], [0, 20.0, 200], [0, 0, 1]]))
+
+
 def test_results_are_json_with_one_line_per_player():
     players = [[someone(), None, someone(3), None]]
-    found = analyse.results("v.mp4", 30.0, "doubles", players, np.zeros((1, 3)), [Contact(0, 1, 2, "turn")])
+    found = analyse.results(
+        "v.mp4", 30.0, "doubles", players, np.zeros((1, 3)), [Contact(0, 1, 2, "turn")], FLOOR, (1280, 720)
+    )
     assert [p["side"] for p in found["players"]] == ["A", "A", "B", "B"]
     assert found["players"][1]["court"] == [None]
     assert found["contacts"][0]["kind"] == "turn"
